@@ -364,7 +364,7 @@ def _convert_single_file(
         result.output_path = output_path
 
         output_dirname = os.path.dirname(output_path)
-        if output_dirname and not os.path.exists(output_dirname):
+        if output_dirname:
             os.makedirs(output_dirname, exist_ok=True)
 
         conversion_result = markitdown.convert(

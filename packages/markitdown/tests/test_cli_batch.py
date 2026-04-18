@@ -192,6 +192,61 @@ class TestBatchConversion:
             finally:
                 _set_thread_hook(None)
 
+    def test_batch_concurrent_directory_creation_race_condition(self):
+        """
+        Test that concurrent directory creation doesn't cause race conditions.
+        This test specifically targets the bug where multiple threads trying to
+        create the same output directory simultaneously could cause FileExistsError.
+        
+        The test creates many files in the same subdirectory, forcing all threads
+        to compete for creating the same output directory.
+        """
+        from markitdown.__main__ import _run_batch_conversion
+        from markitdown import MarkItDown
+
+        with tempfile.TemporaryDirectory() as tmpdir:
+            input_dir = os.path.join(tmpdir, "input")
+            output_dir = os.path.join(tmpdir, "output")
+            
+            nested_subdir = os.path.join(input_dir, "level1", "level2", "level3")
+            os.makedirs(nested_subdir)
+
+            num_files = 100
+            for i in range(num_files):
+                with open(os.path.join(nested_subdir, f"file{i}.json"), "w") as f:
+                    f.write(f'{{"index": {i}, "name": "test{i}"}}')
+
+            markitdown = MarkItDown()
+
+            for run in range(3):
+                run_output_dir = os.path.join(output_dir, f"run_{run}")
+                
+                results, success_count, failure_count = _run_batch_conversion(
+                    markitdown=markitdown,
+                    input_dir=input_dir,
+                    output_dir=run_output_dir,
+                    workers=8,
+                    keep_data_uris=False,
+                    stream_info=None,
+                )
+
+                assert success_count == num_files, (
+                    f"Run {run}: Expected {num_files} successful conversions, "
+                    f"but got {success_count}. Failures: {failure_count}"
+                )
+                assert failure_count == 0, (
+                    f"Run {run}: Expected 0 failures, but got {failure_count}. "
+                    f"Failed files: {[r.input_path for r in results if not r.success]}"
+                )
+
+                for i in range(num_files):
+                    expected_output = os.path.join(
+                        run_output_dir, "level1", "level2", "level3", f"file{i}.json.md"
+                    )
+                    assert os.path.exists(expected_output), (
+                        f"Run {run}: Expected output file does not exist: {expected_output}"
+                    )
+
 
 if __name__ == "__main__":
     pytest.main([__file__, "-v"])
