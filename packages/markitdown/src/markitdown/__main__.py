@@ -110,6 +110,13 @@ def main():
         help="Keep data URIs (like base64-encoded images) in the output. By default, data URIs are truncated.",
     )
 
+    parser.add_argument(
+        "-f",
+        "--force",
+        action="store_true",
+        help="Force overwrite output file if it already exists. Without this option, the command will fail if the output file exists.",
+    )
+
     parser.add_argument("filename", nargs="?")
     args = parser.parse_args()
 
@@ -202,7 +209,16 @@ def main():
 
 def _handle_output(args, result: DocumentConverterResult):
     """Handle output to stdout or file"""
+    import os
+
     if args.output:
+        # Check if output file already exists
+        if os.path.exists(args.output) and not args.force:
+            _exit_with_error(
+                f"Output file '{args.output}' already exists. Use -f or --force to overwrite it."
+            )
+        
+        # Write to file (force overwrite if -f is used)
         with open(args.output, "w", encoding="utf-8") as f:
             f.write(result.markdown)
     else:
